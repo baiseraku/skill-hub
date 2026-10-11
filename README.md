@@ -1,6 +1,6 @@
 # skill-hub
 
-我在用的 ZCode（一个编码 agent CLI）自定义 skills 合集，共 15 个。覆盖论文阅读（深度解读长文）、markdown 报告排版、单细胞 RNA-seq 分析、GitHub 上传、手机推送提醒、子代理模型与思考档位设置、以及一批约束 agent 行为的写作/流程规范。
+我在用的 ZCode（一个编码 agent CLI）自定义 skills 合集，共 15 个。覆盖论文阅读（深度解读长文）、markdown 报告排版、单细胞 RNA-seq 分析、Git 提交与 GitHub 上传、手机推送提醒、子代理模型与思考档位设置、以及一批约束 agent 行为的写作/流程规范。
 
 ZCode 的 skills 装在 `~/.zcode/skills/<名字>/` 下，每个 skill 是一个目录，核心是一份 `SKILL.md`：frontmatter 里是 `name` 与 `description`（描述同时决定 agent 何时自动触发），正文是给 agent 看的操作说明；部分 skill 还带 `scripts/`、`references/`、`assets/`、`styles/` 等辅助文件。
 
@@ -11,6 +11,7 @@ ZCode 的 skills 装在 `~/.zcode/skills/<名字>/` 下，每个 skill 是一个
 | [agent-handoff](./agent-handoff/) | 把项目进度写成/持续维护项目根目录的 `HANDOFF.html`，供零上下文的接手 agent 继续 | `assets/HANDOFF-template.html` 模板 |
 | [ask-gpt](./ask-gpt/) | 把整理好措辞的问题交给本机 Codex CLI 里的 GPT 回答，原样返回 | `scripts/ask_gpt.sh` |
 | [bark-notify](./bark-notify/) | 通过 Bark 给用户手机发推送，含 agent 自行判断与用户设定的条件通知 | `scripts/bark.sh`、`references/api.md` |
+| [git-commit](./git-commit/) | 通用 Git 提交（任何项目类型）：先审核暂存内容、经用户确认再 commit，需要时推送/新建 GitHub 私有仓库 | SKILL.md |
 | [grill](./grill/) | 用户明确调用后分轮追问其计划/决定，直到重要未知暴露 | `agents/openai.yaml`、`LICENSE`(MIT) |
 | [grill-to-agents](./grill-to-agents/) | 追问后生成一份可复制的 Markdown 执行清单，交给其他 agent | `agents/openai.yaml`、`LICENSE`(MIT) |
 | [i-have-adhd](./i-have-adhd/) | 把输出塑造成适合 ADHD 读者：动作先行、多步编号、每轮复述状态 | `agents/gemini.toml`、`agents/openai.yaml` |
@@ -22,7 +23,6 @@ ZCode 的 skills 装在 `~/.zcode/skills/<名字>/` 下，每个 skill 是一个
 | [seurat-qc-annotate](./seurat-qc-annotate/) | 单细胞 RNA-seq 流水线：QC → 批次矫正聚类 → 细胞类型注释 | SKILL.md |
 | [subagent-model](./subagent-model/) | 查看/设置子代理用的底层模型与思考档位，并说明生效时机 | `scripts/subagent_model.py` |
 | [trash-instead-of-delete](./trash-instead-of-delete/) | 删除默认移入系统废纸篓，而非直接 `rm` | `scripts/trash.sh` |
-| [upload-r-to-git](./upload-r-to-git/) | 把 R 脚本与导出小文件同步到 GitHub 私有仓库，并自动生成 README | SKILL.md |
 
 ## 安装与使用
 
@@ -53,6 +53,10 @@ ln -s ~/skill-hub/bark-notify ~/.zcode/skills/bark-notify
 ### bark-notify
 
 通过 Bark 给用户手机发推送，覆盖两条路径：agent 自行判断何时发（长任务完成/失败、任务受阻等），以及用户设定的条件通知。触发说法包括「通知我」「跑完叫我」「到点提醒我」，以及 agent 判断值得叫用户时；配置 Bark key、发自检/测试通知、用定时自动化盯条件也走它。显著特点是脚本不写死路径，本机与服务器/容器通用（凭 `BARK_KEY` 环境变量或 600 权限配置文件），条件轮询可结合 ZCode 的定时自动化，并强调「绝不谎报发送结果」。附 `scripts/bark.sh` 与 `references/api.md`（参数与排查表）。
+
+### git-commit
+
+通用 Git 提交 skill，任何语言/项目类型可用：把当前项目改动提交到本地 git，需要时推送/同步到远程仓库——远程已存在则直接推送，用户要求上传且远程不存在时用 `gh` 按项目文件夹名新建私有仓库。由 upload-r-to-git 泛化而来，核心保留提交内容审核：机密凭据（`.env`、密钥、硬编码 API key）、超 100MB 大文件、原始数据、系统垃圾与依赖/构建产物一律拦截，判不准的文件单独问用户；提交前必须向用户展示待提交文件清单、得到明确确认后才 commit/push，用户只要「提交」时即使远程已存在也不推送。触发说法包括「提交一下」「commit」「推送」「上传/同步到仓库」，R 项目同样适用。依赖本机已配置好的 `gh` CLI 与 SSH 身份，并内置通用 `.gitignore` 模板。只含 SKILL.md。
 
 ### grill
 
@@ -97,10 +101,6 @@ R 代码书写与落盘要求：注释只讲必要信息（代码自明处不写
 ### trash-instead-of-delete
 
 文件删除的默认安全策略：除非用户明确确认要永久删除，否则一切删除动作（`rm`、`rmdir`、`find -delete`、`git clean`、`rsync --delete`、覆盖写等）都改成移入系统废纸篓/回收站，并告知落点与恢复方式。触发场景是所有可能让文件内容再也回不来的操作之前，包括用户只是随口说「清理一下」。同源的破坏性操作（覆盖已有文件、`git reset --hard`、数据库 `DROP`/`DELETE`）也按此处理。附 `scripts/trash.sh`，封装了 `trash` → `gio trash`（Linux）→ Finder → `mv` 兜底的回退链。
-
-### upload-r-to-git
-
-把项目文件夹内的 R 脚本与导出的小文件（pdf/csv/png 等）上传或同步到 GitHub 私有仓库：远程仓库已存在则直接推送同步，不存在则按项目文件夹名新建私有仓库；每次上传根据脚本注释总结生成/更新 README.md 并随代码一起提交。触发说法包括「上传到 GitHub」「同步到仓库」「推送代码」「上传项目」。依赖本机已配置好的 `gh` CLI 与 SSH 身份（仓库固定为私有），并规定提交前先向用户展示待提交文件清单、确认后才 commit/push。只含 SKILL.md。
 
 ## 致谢与许可
 

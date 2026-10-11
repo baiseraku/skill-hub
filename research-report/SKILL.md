@@ -11,12 +11,12 @@ whenToUse: >-
   agent 要向用户或另一个 agent 提交/汇总科研进度时；用户说“出个报告 / 生成报告 /
   提交科研报告 / 汇报一下进度 / 总结现在的进展 / 写份 report / 给合作者一份材料”等。
   子 agent 向主 agent 汇报也用同一骨架，便于汇总。
-  要的若是组会幻灯片走 paper-deck；只要 README 走 upload-r-to-git。
+  要的若是组会幻灯片走 paper-deck；只要 README 走 git-commit。
 when_to_use: >-
   agent 要向用户或另一个 agent 提交/汇总科研进度时；用户说“出个报告 / 生成报告 /
   提交科研报告 / 汇报一下进度 / 总结现在的进展 / 写份 report / 给合作者一份材料”等。
   子 agent 向主 agent 汇报也用同一骨架，便于汇总。
-  要的若是组会幻灯片走 paper-deck；只要 README 走 upload-r-to-git。
+  要的若是组会幻灯片走 paper-deck；只要 README 走 git-commit。
 metadata:
   version: 1.4.0
   source: 用户口述要求（2026-09-25，含「强调数据一定要真实」）+ 实例基准
