@@ -2,7 +2,7 @@
 name: paper-analyzer
 description: |
   将学术论文转化为深度HTML长文。6轮强制工作流、代码仓库搜索、公式渲染、Mermaid图表。
-  3种写作风格，输出可直接分享的精美HTML页面。
+  3种写作风格，输出可直接分享的完全离线HTML页面（公式/图表烘焙成静态标记，断网可完整显示）。
 ---
 
 # Paper Analyzer — 学术论文深度解析
@@ -51,10 +51,10 @@ description: |
 
 **分辨率**：图在 A4 正文栏宽（176mm）铺满时，渲染 zoom 取 3.5–4 可到 250–300 DPI。
 
-**直接用现成脚本**（上述逻辑已固化，含图注边界与面板字母的处理）：
+**直接用现成脚本**（上述逻辑已固化，含图注边界与面板字母的处理；依赖 pymupdf，先按 6.1 建好项目 venv）：
 
 ```bash
-python3 ~/.agents/skills/paper-analyzer/scripts/extract_figures.py 论文.pdf ./assets/figures \
+.cache/venv/bin/python ~/.agents/skills/paper-analyzer/scripts/extract_figures.py 论文.pdf ./assets/figures \
   --pages 4:fig1,6:fig2,8:fig3 --zoom 3.6
 ```
 
@@ -96,10 +96,10 @@ python3 ~/.agents/skills/paper-analyzer/scripts/extract_figures.py 论文.pdf ./
 
 #### 产出规格（硬要求）⛔
 
-**交付物是 standalone 单文件版；但不要一开始就写内嵌版。顺序是：先出轻量 index → 在 index 上终审 → 通过后再转 standalone。**
+**交付物是完全离线的 standalone 单文件版（图片、公式、Mermaid 图表全部静态化，断网/受限 iframe 里也能完整显示）；但不要一开始就写内嵌版。顺序是：先出轻量 index → 在 index 上终审 → 通过后转 standalone → 最后烘焙成完全离线版。**
 
 **第一步：写 `index.html`（轻量、可审）。** 图片按相对路径引用（`<img src="assets/figures/fig1.jpg">`），
-公式与图表用模板里的 CDN `<script>`。这样文件只有几十 KB，改一句话、调个措辞都很轻，也方便在浏览器里来回审。
+公式与图表用模板里的 CDN `<script>`——CDN 只允许存在于这个中间态，不允许出现在交付件里。这样文件只有几十 KB，改一句话、调个措辞都很轻，也方便在浏览器里来回审。
 
 **第二步：在 index 上做终审。** 按 Round 6 的清单逐项过，并按 **6.1 渲染验证（固定流程）** 在浏览器里实际打开看渲染。
 **审查只发生在 index 上**——不要对着几百 KB 的 base64 去核对内容。
@@ -114,21 +114,49 @@ python3 ~/.agents/skills/paper-analyzer/scripts/inline_images.py index.html
 python3 ~/.agents/skills/paper-analyzer/scripts/inline_images.py index.html --check
 ```
 
-**交付的是 `index_standalone.html`，不是 `index.html`。** 两个文件都在没问题——index 留作可维护的源
-（以后要改就改它，再跑一次第三步），standalone 是拿去分享的那个。但**交付时要说清哪个是最终件**，
+这一步只解决图片，产物仍是**半成品**（公式与图表还挂在 CDN 上），必须继续第四步烘焙。
+
+**第四步（强制）：把 standalone 烘焙成完全离线静态版。** 内嵌后的 standalone 仍含 KaTeX 与
+Mermaid 的 CDN `<script>`——在线能看，断网或放进受限 iframe（Zotero 阅读器、聊天工具预览等）
+公式与图表就全丢。烘焙用无头浏览器把**渲染结果**固化成静态标记，一条命令：
+
+```bash
+.cache/venv/bin/python ~/.agents/skills/paper-analyzer/scripts/bake_offline.py index_standalone.html
+# → 就地重写 index_standalone.html（自动备份 .bak）：
+#   KaTeX 渲染结果固化为静态 .katex 标记（$$ 与行内 $ 均支持），
+#   只要页面引用了 katex.min.css 就连同全部 woff2 字体抓下来内联；
+#   Mermaid 固化为内联 SVG；删除页面里全部指向 http(s)/协议相对的外链
+#   <script>/<link> 及渲染器内联脚本；
+#   最后阻断一切 http(s) 请求重新加载复验（公式/图表/图片数须与源一致、CSS 已落地）
+#   通过后才落盘，失败则原文件保持不动。
+
+# 只检查是否已烘焙：退出码 0 = 已完全离线；2 = 尚有 CDN 依赖（还没烘焙）
+.cache/venv/bin/python ~/.agents/skills/paper-analyzer/scripts/bake_offline.py index_standalone.html --check
+```
+
+- 资源来自 skill 自带的 `vendor/`（KaTeX css/js/auto-render、mermaid.min.js、20 个 woff2 字体，
+  共约 3.7MB）：渲染时把页面里的 CDN URL 改写成本地 file:// 路径、样式与字体读本地，
+  **整个烘焙过程零网络**，也绕开系统代理问题。vendor 缺失时才回退 CDN / npmmirror 镜像 /
+  `--no-proxy-server` 直连逐档重试（需网络），抓到的资源会自动补种回 vendor/。
+- **烘焙是破坏性转换**：产物里不再有 `$$` 源码。之后要改内容，必须回 index.html 改 →
+  重跑第三步、第四步，不要直接编辑烘焙产物。
+- 复验通过后可加 `--shot 首屏.png` 目视抽查公式排版；确认交付无误后 `.bak` 在 Round 7 一并清理。
+- 体积预期增加约 0.3–0.5 MB（20 个 KaTeX woff2 字体的 base64）。
+
+**交付的是 `index_standalone.html`（烘焙后的完全离线版），不是 `index.html`。** 两个文件都在没问题——
+index 留作可维护的源（以后要改就改它，再走一遍第三、四步），standalone 是拿去分享的那个。但**交付时要说清哪个是最终件**，
 别让人误取 index 发出去（分享时只发 HTML、忘了发图目录，接收方看到的就是一整套裂图）。
 
 - 内嵌后单文件通常 5–10 MB（8 张论文插图 base64 后膨胀约 1/3）。这是可接受的代价，不要为压体积退回外链。要压就压图片本身的质量或宽度（JPEG q≈88、宽 ≈1700px），不要改成引用。
 - **不要用 `--in-place`**：那会把 index.html 本身变成几 MB 的重件，之后每次改措辞都要在这个巨型文件上定位，得不偿失。
-
-**CDN 外链怎么办。** 模板里的 KaTeX 与 Mermaid 是 CDN 加载的 `<script>`，在线打开正常。图片内嵌是硬要求；公式与图表要做到完全离线可用，需在渲染后把**渲染结果**烘焙成静态标记再去掉这些 script（用无头浏览器跑一次）。这一项按需处理，但**交付时必须向用户说明还剩哪些外链**，不要让人以为断网也能完整显示。
+- **交付件里不允许残留任何 CDN 外链**——第四步烘焙负责清零，Round 6 清单里 `bake_offline.py --check` 退出码 0 是交付门槛。
 
 ### Round 6：自我审查 ⛔
 
 逐项检查，不通过则修改直到通过。
 
-**审查对象是 `index.html`**（轻量版），在浏览器里实际打开看。审查通过后才执行 Round 5 第三步转 standalone；
-转了 standalone 若又改动内容，必须回到 index 改、重新审查、再转一次，不要直接编辑 standalone。
+**审查对象是 `index.html`**（轻量版），在浏览器里实际打开看。审查通过后才执行 Round 5 第三步转 standalone、
+第四步烘焙；转了 standalone 若又改动内容，必须回到 index 改、重新审查、再重跑第三、四步，不要直接编辑 standalone。
 
 #### 6.1 渲染验证（固定流程）⛔
 
@@ -139,7 +167,10 @@ python3 ~/.agents/skills/paper-analyzer/scripts/inline_images.py index.html --ch
 
 ```bash
 python3 -m venv .cache/venv
-.cache/venv/bin/pip install pymupdf playwright   # pymupdf 出图用（Round 1.5），playwright 渲染用
+# ⚠️ pip 默认走清华镜像：官方 PyPI 常断流（实测 43MB 的 playwright 卡在 4.7MB 反复重试）
+.cache/venv/bin/pip install -r ~/.agents/skills/paper-analyzer/requirements.txt \
+    -i https://pypi.tuna.tsinghua.edu.cn/simple
+# pymupdf 出图用（Round 1.5），playwright 渲染验证（6.1）与烘焙（第四步）用
 ```
 
 **执行：** 用本 skill 自带脚本，**放在 `file://` 下直开 index.html**——headless Chromium 能正常加载
@@ -150,6 +181,9 @@ python3 -m venv .cache/venv
 # 自动对照 index.html 核对公式数/图片数，输出渲染数据 + build/shots/segNN.jpg 分段截图
 # 退出码 0 = 数据全部达标；非 0 = 回 index.html 修改后重跑
 ```
+
+渲染验证只针对 index.html。**不要拿 verify_render 跑烘焙后的 standalone**——它按 `$$` 对照公式数，
+烘焙后源码已不在文件里，对照必然失败；烘焙产物的验证由 bake_offline.py 内置的断网复验完成。
 
 Chromium 复用顺序（脚本已内置，不下载）：`CHROMIUM_PATH` 环境变量 → macOS
 `~/Library/Caches/ms-playwright/` 下的 headless shell / Chromium.app → Linux `~/.cache/ms-playwright/`。
@@ -178,7 +212,9 @@ Chromium 复用顺序（脚本已内置，不下载）：`CHROMIUM_PATH` 环境�
 
 **删除（存在才删）：**
 - 渲染验证截图目录（`build/shots/`）及任何渲染测试页、临时 HTML
-- 渲染/出图用的 venv（项目 `.cache/venv` 或 `$TMPDIR` 下的临时环境）
+- 烘焙备份与残留（`index_standalone.html.bak`、`*.baking.tmp.html`、`*.cdnmirror.tmp.html`；
+  确认交付无误后移废纸篓）
+- 渲染/烘焙用的 venv（项目 `.cache/venv` 或 `$TMPDIR` 下的临时环境）
 - 残缺/中断的浏览器下载缓存（如 `playwright install` 中断留下的目录）
 - 一次性辅助脚本（复制到项目里的渲染脚本等；本 skill 自带的脚本不算项目产物）
 
@@ -427,6 +463,10 @@ th{background:#f9fafb;font-weight:600}
 生成后逐条检查，不通过则修改：
 
 ### 通用
+
+（下面清单分三段执行：内容项在 **index.html** 上审；standalone/烘焙两项在**交付件**上验收；
+最后一项是收尾核对。审查顺序跟随 Round 5 的四步。）
+
 - [ ] 字数达标？（story≥3000 / academic≥4000 / concise≥1200）
 - [ ] 引用论文原文 ≥ 3 处？
 - [ ] 每个核心创新独立深度展开？
@@ -439,9 +479,10 @@ th{background:#f9fafb;font-weight:600}
 - [ ] **交付的是 standalone 单文件版？图片全部 base64 内嵌，无 `<img src="相对路径">`？**
 - [ ] **终审是在 `index.html`（轻量版）上做的，并在浏览器里实际打开看过？**
 - [ ] **审过之后才转的 standalone，且交付时说明了哪个是最终件？**
-      （`inline_images.py index.html --check` 对 index 返回 2、对 standalone 返回 0 是正常的：
-      index 有外链、standalone 必须没有）
-- [ ] **残留的 CDN 外链已向用户说明？**（还有哪些、离线时会失效什么）
+      （`inline_images.py index.html --check` 对 index 返回 2 是正常的：index 允许留外链，交付件不允许）
+- [ ] **standalone 已烘焙为完全离线静态版？**（`bake_offline.py index_standalone.html --check` 退出码 0：
+      无任何 CDN script/link、公式为静态 `.katex` 标记、Mermaid 为内联 SVG、断网复验通过。
+      交付说明里不再需要"离线会失效哪些外链"的免责——因为不存在外链）
 - [ ] **6.1 渲染验证已跑过，数据达标（退出码 0）且截图逐段看过？**
 - [ ] **Round 7 清理已执行？**（过程产物已移废纸篓，目录只剩交付物/源文件/说明）
 
@@ -481,3 +522,11 @@ th{background:#f9fafb;font-weight:600}
   Chromium 时直接报错退出（不下载）
 - `scripts/inline_images.py` — 把已写好的 HTML 转成 standalone 单文件版（图片全部 base64 内嵌），
   带 `--check` 可判断是否已是单文件、`--in-place` 就地覆盖并备份
+- `scripts/bake_offline.py` — 烘焙为完全离线静态版（Round 5 第四步，强制）：headless Chromium 渲染后，
+  KaTeX 结果固化为静态标记并内联 katex.min.css + woff2 字体、Mermaid 固化为内联 SVG、删除全部外链
+  `<script>/<link>`，再阻断 http 请求复验通过才落盘；`--check` 判断是否已烘焙，`--shot` 出首屏截图。
+  Chromium 复用顺序同 verify_render.py（不自动下载）。渲染与样式默认走 skill 内置 `vendor/`（零网络），
+  vendor 缺失时回退 CDN/镜像/直连并自动补种
+- `vendor/` — 烘焙离线资源（随 skill 提交，单文件均 <50MB）：`katex/`（katex.min.css、katex.min.js、
+  auto-render.min.js、fonts/ 20 个 woff2）、`mermaid.min.js`
+- `requirements.txt` — Python 依赖清单（pymupdf、playwright），配合清华镜像一条命令重建项目 venv

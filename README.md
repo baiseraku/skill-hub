@@ -1,6 +1,6 @@
 # skill-hub
 
-我在用的 ZCode（一个编码 agent CLI）自定义 skills 合集，共 15 个。覆盖论文阅读（深度解读长文）、markdown 报告排版、单细胞 RNA-seq 分析、Git 提交与 GitHub 上传、手机推送提醒、子代理模型与思考档位设置、以及一批约束 agent 行为的写作/流程规范。
+我在用的 ZCode（一个编码 agent CLI）自定义 skills 合集，共 16 个。覆盖论文阅读（深度解读长文）、markdown 报告排版、单细胞 RNA-seq 分析、结构化任务图（YAML DAG）、Git 提交与 GitHub 上传、手机推送提醒、子代理模型与思考档位设置、以及一批约束 agent 行为的写作/流程规范。
 
 ZCode 的 skills 装在 `~/.zcode/skills/<名字>/` 下，每个 skill 是一个目录，核心是一份 `SKILL.md`：frontmatter 里是 `name` 与 `description`（描述同时决定 agent 何时自动触发），正文是给 agent 看的操作说明；部分 skill 还带 `scripts/`、`references/`、`assets/`、`styles/` 等辅助文件。
 
@@ -17,12 +17,13 @@ ZCode 的 skills 装在 `~/.zcode/skills/<名字>/` 下，每个 skill 是一个
 | [i-have-adhd](./i-have-adhd/) | 把输出塑造成适合 ADHD 读者：动作先行、多步编号、每轮复述状态 | `agents/gemini.toml`、`agents/openai.yaml` |
 | [lieflat-less-ai-tone](./lieflat-less-ai-tone/) | 按白名单规则改写文本里的 AI 写作痕迹，未命中的文字逐字保留 | SKILL.md |
 | [md-render](./md-render/) | 把带图带表的 markdown 长文档排成阅读版 HTML，再审、再转 A4 PDF；从 PDF 取插图不丢矢量文字 | 4 个 `scripts/*.cjs`、`references/gotchas.md`、`references/setup.md` |
-| [paper-analyzer](./paper-analyzer/) | 把学术论文转成深度 HTML 长文（6 轮工作流、三风格、公式与 Mermaid），含导出插图与 standalone 交付 | `styles/` 5 份、`scripts/` 4 个、封面 prompt 文件 |
+| [paper-analyzer](./paper-analyzer/) | 把学术论文转成深度 HTML 长文（6 轮工作流、三风格、公式与 Mermaid），交付完全离线的 standalone（公式/图表烘焙成静态标记） | `styles/` 5 份、`scripts/` 5 个、`vendor/` 离线渲染资源、封面 prompt 文件 |
 | [r-code-requirements](./r-code-requirements/) | R 代码注释规范 + 强制把代码落盘到项目 .R 脚本 | SKILL.md |
 | [research-report](./research-report/) | 把项目当前研究进度总结成 markdown 报告，落在项目根 `report/` | `scripts/pdf2png.sh` |
 | [seurat-qc-annotate](./seurat-qc-annotate/) | 单细胞 RNA-seq 流水线：QC → 批次矫正聚类 → 细胞类型注释 | SKILL.md |
 | [subagent-model](./subagent-model/) | 查看/设置子代理用的底层模型与思考档位，并说明生效时机 | `scripts/subagent_model.py` |
 | [trash-instead-of-delete](./trash-instead-of-delete/) | 删除默认移入系统废纸篓，而非直接 `rm` | `scripts/trash.sh` |
+| [yaml-dag-plan](./yaml-dag-plan/) | 把执行清单/研究分析任务整理成带方法、验收标准与并行依赖的 YAML DAG，供接手 agent 零上下文执行 | `scripts/validate_dag.py`、`references/schema.md`、`assets/example.yaml`、`agents/openai.yaml` |
 
 ## 安装与使用
 
@@ -80,7 +81,7 @@ ln -s ~/skill-hub/bark-notify ~/.zcode/skills/bark-notify
 
 ### paper-analyzer
 
-把一篇学术论文转成深度 HTML 长文，目标读者觉得「比我读论文还清楚」。走 6 轮强制工作流：获取全文 → 搜索并阅读开源代码仓库 → 深度分析 → 询问风格 → 写作输出 HTML → 自我审查；提供 storytelling / academic / concise 三种写作风格，各带篇幅与结构硬标准。触发方式是给论文链接、PDF 或粘贴文本。输出模板内置 KaTeX 公式渲染与 Mermaid 图表支持。要把论文原图嵌进 HTML 时有专设的 Round 1.5：不「提取嵌入图片」（那会静默丢掉图上的矢量文字层），改按整幅图区域渲染页面，`scripts/extract_figures.py` 固化了这套图区判定逻辑。交付口径是先写轻量 `index.html` → 在 index 上终审 → 通过后用 `scripts/inline_images.py` 转 `index_standalone.html`，最终件是 standalone。附 `styles/` 下 5 份风格与专项规范、`scripts/` 下 4 个 Python 辅助脚本及封面 prompt 文件。
+把一篇学术论文转成深度 HTML 长文，目标读者觉得「比我读论文还清楚」。走 6 轮强制工作流：获取全文 → 搜索并阅读开源代码仓库 → 深度分析 → 询问风格 → 写作输出 HTML → 自我审查；提供 storytelling / academic / concise 三种写作风格，各带篇幅与结构硬标准。触发方式是给论文链接、PDF 或粘贴文本。输出模板内置 KaTeX 公式渲染与 Mermaid 图表支持。要把论文原图嵌进 HTML 时有专设的 Round 1.5：不「提取嵌入图片」（那会静默丢掉图上的矢量文字层），改按整幅图区域渲染页面，`scripts/extract_figures.py` 固化了这套图区判定逻辑。交付口径是四步：先写轻量 `index.html` → 在 index 上终审 → 通过后用 `scripts/inline_images.py` 转 `index_standalone.html` → 最后用 `scripts/bake_offline.py` 烘焙成完全离线静态版（KaTeX/Mermaid 渲染结果固化为静态标记、字体 base64 内联、外链清零，断网与 Zotero 阅读器等受限 iframe 均可完整显示）。烘焙默认走 `vendor/`（skill 自带的 KaTeX css/js/字体与 mermaid.min.js，共约 3.7MB，单文件均小于 50MB），整个烘焙零网络；vendor 缺失时回退 CDN/镜像/直连并自动补种。附 `styles/` 下 5 份风格与专项规范、`scripts/` 下 5 个 Python 辅助脚本、`vendor/` 离线渲染资源、`requirements.txt` 及封面 prompt 文件。
 
 ### r-code-requirements
 
@@ -101,6 +102,10 @@ R 代码书写与落盘要求：注释只讲必要信息（代码自明处不写
 ### trash-instead-of-delete
 
 文件删除的默认安全策略：除非用户明确确认要永久删除，否则一切删除动作（`rm`、`rmdir`、`find -delete`、`git clean`、`rsync --delete`、覆盖写等）都改成移入系统废纸篓/回收站，并告知落点与恢复方式。触发场景是所有可能让文件内容再也回不来的操作之前，包括用户只是随口说「清理一下」。同源的破坏性操作（覆盖已有文件、`git reset --hard`、数据库 `DROP`/`DELETE`）也按此处理。附 `scripts/trash.sh`，封装了 `trash` → `gio trash`（Linux）→ Finder → `mv` 兜底的回退链。
+
+### yaml-dag-plan
+
+把执行清单、研究分析或项目收尾任务整理成接手 agent 无需前序聊天即可执行的 YAML 任务图：每个任务带稳定 id、依赖（needs）、输入、详细方法、输出与可检验的验收标准，只保留真实依赖、可并行的分支显式并行，并强制写入执行端负责的资源策略与两级日志声明。触发说法包括「YAML DAG」「DAG schema」「可并行 todo」「可交给其他 agent 的结构化执行方案」。编写端不探测执行设备配置（设备信息未知不妨碍交付 YAML），资源配额默认 auto、只有用户明确给的硬上限才写成固定约束。生成后用 `scripts/validate_dag.py` 做只读结构校验（解析、重复 id、环、伪并行等，依赖 PyYAML），方案默认落项目 `build/docs/` 并注明「仅生成方案」的授权状态；需要调度器语法时才做转换。附 `references/schema.md`、`assets/example.yaml` 与 `agents/openai.yaml`。
 
 ## 致谢与许可
 

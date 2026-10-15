@@ -1,0 +1,7 @@
+# paper-analyzer 的 Python 依赖（渲染验证、出图、烘焙共用一个 venv）
+# 安装（默认走清华镜像，官方 PyPI 常断流）：
+#   python3 -m venv .cache/venv
+#   .cache/venv/bin/pip install -r ~/.agents/skills/paper-analyzer/requirements.txt \
+#       -i https://pypi.tuna.tsinghua.edu.cn/simple
+pymupdf>=1.24     # Round 1.5 论文插图按区域渲染导出
+playwright>=1.40  # Round 6.1 渲染验证 + Round 5 第四步烘焙（复用本机 Chromium，不下载浏览器）

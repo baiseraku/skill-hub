@@ -1,0 +1,151 @@
+schema_version: "1.3"
+dag_id: "paired_measurement_analysis"
+scope:
+  included: ["现有供者配对测量的验收、效应估计和报告"]
+  deferred: ["新数据采集"]
+execution:
+  max_parallel: "auto"
+  dependency_success_states: [done, limited]
+  output_rule: "build/analysis/<task_id>/"
+  shared_writer: "final_report"
+  resource_policy:
+    allow_executor_adjustment: true
+    allocator: "execution_agent"
+    planning_device_info_required: false
+    device_probe_owner: "execution_agent"
+    device_probe: "执行agent自行探测真实执行设备及容器/调度器限制，编写端无需提供设备信息"
+    budget_rule: "执行agent按实际设备、实时负载和任务峰值自行调整并发及配额，预留余量，遵守用户硬上限"
+    adjustable_fields: [max_parallel, cpu_threads, memory_gb, gpu_count, gpu_memory_gb, io_priority]
+    change_log: "build/analysis/logs/resource_allocations.jsonl"
+  logging:
+    enabled: true
+    owner: "execution_agent"
+    granularity: "task_and_phase"
+    output_dir: "build/analysis/logs/{run_id}/"
+    summary_file: "build/analysis/logs/{run_id}/task_performance_summary.csv"
+    performance_metrics:
+      - run_id
+      - task_id
+      - phase_id
+      - attempt
+      - status
+      - started_at
+      - ended_at
+      - wall_seconds
+      - cpu_seconds
+      - cpu_utilization_avg_percent
+      - peak_rss_bytes
+      - io_read_bytes
+      - io_write_bytes
+      - gpu_utilization_avg_percent
+      - peak_gpu_memory_bytes
+      - allocated_resources
+      - device_id
+      - measurement_method
+      - unavailable_reason
+    unavailable_metrics: "不可采集或不适用填null并写原因，不伪造0或将整机指标当任务指标"
+    routine_events: [invocation, inputs_versions_parameters, progress, stdout_stderr, warnings_errors, retries_checkpoints_cache, artifacts_status]
+inputs:
+  metadata: "data/participants.csv：donor_id、条件、测量时间"
+  measurements: "data/measurements.csv：donor_id、condition、value"
+parameters:
+  policy: "示例参数；实际任务须按设计锁定，不能直接照搬"
+  bootstrap_repeats: 5000
+  seed: 20261014
+methods:
+  donor_paired_effect:
+    estimand: "同供者条件B减条件A的平均测量差"
+    preparation: "donor_id配对；技术重复按冻结规则合并；缺一侧不填零"
+    inference: "供者差值等权均值和供者有放回bootstrap百分位95%CI"
+    diagnostics: "报告有效供者、缺失、分布和逐供者leave-one-out"
+    limitation: "观察性配对不自动证明因果；样本不足或测量不可比时仅描述"
+tasks:
+  - id: lock_protocol
+    needs: []
+    logging:
+      phase_tracking: true
+      stdout_stderr: "build/analysis/logs/{run_id}/lock_protocol/{attempt}/stdout_stderr.log"
+    resources:
+      allocation_mode: "adaptive"
+      cpu_threads: "auto"
+      memory_gb: "auto"
+      gpu_count: 0
+    inputs: [metadata, measurements]
+    steps:
+      - "核实输入路径/hash、测量单位、条件定义及供者ID"
+      - "在查看效应前冻结合并、缺失、入组和bootstrap参数"
+    outputs: [protocol.json, input_manifest.tsv]
+    acceptance: "规则和独立重复单位明确；输入不存在则写明阻塞"
+
+  - id: audit_metadata
+    needs: [lock_protocol]
+    logging:
+      phase_tracking: true
+      stdout_stderr: "build/analysis/logs/{run_id}/audit_metadata/{attempt}/stdout_stderr.log"
+    resources:
+      allocation_mode: "adaptive"
+      cpu_threads: "auto"
+      memory_gb: "auto"
+      gpu_count: 0
+    inputs: [metadata, lock_protocol.protocol.json]
+    steps:
+      - "核对供者/条件重复及配对结构，不将技术重复视为独立人"
+      - "保存完整配对名单与排除原因"
+    outputs: [pair_manifest.tsv, exclusions.tsv]
+    acceptance: "每个配对供者的条件与独立性可追溯"
+
+  - id: audit_measurement
+    needs: [lock_protocol]
+    logging:
+      phase_tracking: true
+      stdout_stderr: "build/analysis/logs/{run_id}/audit_measurement/{attempt}/stdout_stderr.log"
+    resources:
+      allocation_mode: "adaptive"
+      cpu_threads: "auto"
+      memory_gb: "auto"
+      gpu_count: 0
+    inputs: [measurements, lock_protocol.protocol.json]
+    steps:
+      - "检查缺失、量纲、异常记录和测量批次；不按效应方向删数据"
+      - "按冻结技术重复规则输出可用测量及质量标记"
+    outputs: [valid_measurements.tsv, measurement_qc.tsv]
+    acceptance: "测量尺度可比；不可比项列明，不静默修正"
+
+  - id: estimate_effect
+    needs: [audit_metadata, audit_measurement]
+    logging:
+      phase_tracking: true
+      stdout_stderr: "build/analysis/logs/{run_id}/estimate_effect/{attempt}/stdout_stderr.log"
+    resources:
+      allocation_mode: "adaptive"
+      cpu_threads: "auto"
+      memory_gb: "auto"
+      gpu_count: 0
+    inputs: [audit_metadata.pair_manifest.tsv, audit_measurement.valid_measurements.tsv]
+    methods: [donor_paired_effect]
+    steps:
+      - "依据冻结名单构建供者配对差值，不按显著性更新入组"
+      - "按共享方法估计差值和CI，保存全部供者结果"
+    outputs: [donor_differences.tsv, effect_and_ci.tsv, limitations.md]
+    on_insufficient_data: "无可估计配对则limited，仍写覆盖表及理由，最终报告保留限制"
+    acceptance: "供者为独立单位，估计有效或不可估计原因具体"
+
+  - id: final_report
+    needs: [estimate_effect]
+    logging:
+      phase_tracking: true
+      stdout_stderr: "build/analysis/logs/{run_id}/final_report/{attempt}/stdout_stderr.log"
+    resources:
+      allocation_mode: "adaptive"
+      cpu_threads: "auto"
+      memory_gb: "auto"
+      gpu_count: 0
+    inputs: [estimate_effect.effect_and_ci.tsv, estimate_effect.limitations.md]
+    steps:
+      - "汇总有效产物、规则、效应、CI和限制；limited时不伪造缺失统计"
+      - "保存报告及复现入口，不启动新数据采集"
+    outputs: [report.md, artifact_index.tsv]
+    acceptance: "结果和限制可追溯，不以显著性作为完成标准"
+parallel_groups:
+  audits:
+    members: [audit_metadata, audit_measurement]

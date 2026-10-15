@@ -81,8 +81,12 @@ def main():
     print(f"Chromium: {chromium}")
 
     html = open(index, encoding="utf-8").read()
-    # 只数正文里的 $$：<head> 中 KaTeX 的 delimiters 配置也含 '$$'，会把计数多算一对
-    body = html.split("<body>", 1)[-1]
+    # 只数正文里的 $$：<head> 中 KaTeX 的 delimiters 配置也含 '$$'，会把计数多算一对。
+    # <body> 带属性时用正则切分；pre/code 等不渲染区域的 $$（auto-render ignoredTags）要剔除，
+    # 否则计数虚高导致永远等不到"渲染数==期望数"
+    body = re.split(r"<body\b[^>]*>", html, maxsplit=1, flags=re.I)[-1]
+    for tag in ("script", "style", "textarea", "noscript", "pre", "code"):
+        body = re.sub(rf"<{tag}\b[^>]*>.*?</{tag}>", "", body, flags=re.I | re.S)
     expect_katex = body.count("$$") // 2
     expect_imgs = len(re.findall(r'<img[^>]+src="(?!https?:|data:)', html))
     print(f"index.html 对照: 期望公式块 {expect_katex} 个, 本地图片 {expect_imgs} 张")
