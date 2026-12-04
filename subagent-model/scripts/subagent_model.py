@@ -20,10 +20,16 @@ ZCode 把子代理（subagent）的模型选择存在 <storageRoot>/v2/agents-st
 用法：
     subagent_model.py where
     subagent_model.py status
-    subagent_model.py set <providerId>/<modelId> --level <low|high|max>
-    subagent_model.py set-plugin <插件id> <agent名> <providerId>/<modelId> --level <low|high|max>
+    subagent_model.py set <providerId>/<modelId> --level <low|medium|high|xhigh|max|ultra>
+    subagent_model.py set-plugin <插件id> <agent名> <providerId>/<modelId> --level <low|medium|high|xhigh|max|ultra>
+    subagent_model.py set-visual-judge <providerId>/<modelId> --level <...> [--plugin <插件id>]...
     subagent_model.py off
     subagent_model.py off-plugin <插件id> <agent名>
+    subagent_model.py off-visual-judge [--plugin <插件id>]...
+
+`set-visual-judge` / `off-visual-judge` 默认作用于 documents、pdf、presentations、
+spreadsheets 四个官方插件里的 visual-judge；用 `--plugin` 可只改其中某几个。
+`set-plugin` 仍用于任意插件 agent 的单点覆盖。
 
 模型 id 可以照抄 CreateWorkflow 的 subagent_model 写法带上 `$级别` 后缀
 （如 account:bigmodel-start-plan/GLM-5.3-Flash$max），脚本会把 `$max` 剥成
@@ -40,10 +46,18 @@ import shutil
 import sys
 
 BUILTIN_AGENTS = ("general-purpose", "Explore")
+# visual-judge 分散在四个官方插件里；默认一起改，--plugin 可只改其中某几个。
+VISUAL_JUDGE_AGENT = "visual-judge"
+VISUAL_JUDGE_PLUGIN_IDS = (
+    "documents@zcode-plugins-official",
+    "pdf@zcode-plugins-official",
+    "presentations@zcode-plugins-official",
+    "spreadsheets@zcode-plugins-official",
+)
 # "off" 只对 --level 有意义：显式表示「不写 reasoningLevel」。
-LEVELS = ("off", "low", "high", "max")
+LEVELS = ("off", "low", "medium", "high", "xhigh", "max", "ultra")
 # `$` 后缀不允许 off——`$off` 没有语义。
-SUFFIX_LEVELS = ("low", "high", "max")
+SUFFIX_LEVELS = ("low", "medium", "high", "xhigh", "max", "ultra")
 
 
 def storage_root():
@@ -149,9 +163,9 @@ def plugin_key(plugin_id, agent_name):
     return f"plugin:{plugin_id.strip()}:{agent_name.strip().lower()}"
 
 
-def fmt_selection(selection):
+def fmt_selection(selection, unset="(未设置，跟随会话模型)"):
     if not selection:
-        return "(未设置，跟随会话模型)"
+        return unset
     provider = selection.get("providerId", "?")
     model = selection.get("modelId", "?")
     level = (selection.get("options") or {}).get("reasoningLevel")
@@ -165,13 +179,25 @@ def print_status(data):
     builtin = data.get("builtInModelSelectionOverrides") or {}
     print("内置子代理 (general-purpose / Explore):")
     for name in BUILTIN_AGENTS:
-        print(f"  {name:<18} {fmt_selection(builtin.get(name))}")
+        print(f"  {name:<22} {fmt_selection(builtin.get(name))}")
     plugin = data.get("pluginAgentModelSelectionOverrides") or {}
-    print("插件子代理:")
-    if not plugin:
+    print("visual-judge（插件视觉验收代理）:")
+    for plugin_id in VISUAL_JUDGE_PLUGIN_IDS:
+        key = plugin_key(plugin_id, VISUAL_JUDGE_AGENT)
+        print(
+            f"  {plugin_id:<40} "
+            f"{fmt_selection(plugin.get(key), '(未设置，沿用插件定义)')}"
+        )
+    others = {
+        key: value
+        for key, value in plugin.items()
+        if not (key.startswith("plugin:") and key.endswith(":visual-judge"))
+    }
+    print("其他插件子代理:")
+    if not others:
         print("  (无覆盖)")
-    for key in sorted(plugin):
-        print(f"  {key}  {fmt_selection(plugin.get(key))}")
+    for key in sorted(others):
+        print(f"  {key}  {fmt_selection(others[key], '(未设置，沿用插件定义)')}")
 
 
 def take_level(argv):
@@ -191,6 +217,26 @@ def take_level(argv):
     if level is not None and level not in LEVELS:
         raise SystemExit(f"错误：--level 只能是 {'/'.join(LEVELS)}，收到 {level!r}。")
     return rest, level
+
+
+def take_plugins(argv):
+    """取出可重复的 --plugin X，返回 (剩余参数, 插件id 列表)。"""
+    plugin_ids = []
+    rest = []
+    index = 0
+    while index < len(argv):
+        if argv[index] == "--plugin":
+            if index + 1 >= len(argv):
+                raise SystemExit("错误：--plugin 后面要跟一个插件 id。")
+            value = argv[index + 1].strip()
+            if not value:
+                raise SystemExit("错误：--plugin 的插件 id 不能为空。")
+            plugin_ids.append(value)
+            index += 2
+            continue
+        rest.append(argv[index])
+        index += 1
+    return rest, plugin_ids
 
 
 def main(argv):
@@ -214,7 +260,10 @@ def main(argv):
     if command == "set":
         rest, level = take_level(rest)
         if len(rest) != 1:
-            raise SystemExit("用法：subagent_model.py set <providerId>/<modelId> [--level low|high|max]")
+            raise SystemExit(
+                "用法：subagent_model.py set <providerId>/<modelId> "
+                "[--level low|medium|high|xhigh|max|ultra]"
+            )
         provider, model, suffix = parse_model_id(rest[0])
         selection = make_selection(provider, model, level or suffix)
         data["builtInModelSelectionOverrides"] = {name: dict(selection) for name in BUILTIN_AGENTS}
@@ -233,6 +282,47 @@ def main(argv):
         overrides = data.setdefault("pluginAgentModelSelectionOverrides", {})
         overrides[plugin_key(plugin_id, agent_name)] = make_selection(provider, model, level or suffix)
         save_state(path, data)
+        print_status(data)
+        return 0
+
+    if command == "set-visual-judge":
+        rest, level = take_level(rest)
+        rest, plugin_ids = take_plugins(rest)
+        if len(rest) != 1:
+            raise SystemExit(
+                "用法：subagent_model.py set-visual-judge <providerId>/<modelId> "
+                "[--level low|medium|high|xhigh|max|ultra] [--plugin <插件id>]..."
+            )
+        provider, model, suffix = parse_model_id(rest[0])
+        selection = make_selection(provider, model, level or suffix)
+        overrides = data.setdefault("pluginAgentModelSelectionOverrides", {})
+        for plugin_id in plugin_ids or VISUAL_JUDGE_PLUGIN_IDS:
+            overrides[plugin_key(plugin_id, VISUAL_JUDGE_AGENT)] = dict(selection)
+        save_state(path, data)
+        print_status(data)
+        return 0
+
+    if command == "off-visual-judge":
+        rest, plugin_ids = take_plugins(rest)
+        if rest:
+            raise SystemExit(
+                "用法：subagent_model.py off-visual-judge [--plugin <插件id>]..."
+            )
+        overrides = data.get("pluginAgentModelSelectionOverrides")
+        removed = []
+        if isinstance(overrides, dict):
+            for plugin_id in plugin_ids or VISUAL_JUDGE_PLUGIN_IDS:
+                key = plugin_key(plugin_id, VISUAL_JUDGE_AGENT)
+                if key in overrides:
+                    del overrides[key]
+                    removed.append(key)
+        if not removed:
+            print("没有可清除的 visual-judge 覆盖，未改动。")
+            print_status(data)
+            return 0
+        data["pluginAgentModelSelectionOverrides"] = overrides
+        save_state(path, data)
+        print(f"已清除：{', '.join(removed)}")
         print_status(data)
         return 0
 

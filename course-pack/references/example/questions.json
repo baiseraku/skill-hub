@@ -1,0 +1,28 @@
+[
+  {
+    "questionId": "compare-fractions",
+    "type": "subjective",
+    "prompt": "比较 2/3 和 3/5 的大小，并写出依据。",
+    "answer": "通分后，2/3 等于 10/15，3/5 等于 9/15。因为 10 大于 9，所以 2/3 大于 3/5。",
+    "explanation": "通分后两个分数的分母相同，可直接比较分子。也可以比较交叉乘积 2×5 和 3×3。",
+    "rubric": [
+      { "id": "method", "criterion": "用通分、交叉相乘等有效方法比较两个分数", "weight": 2 },
+      { "id": "result", "criterion": "得出 2/3 大于 3/5 的结论", "weight": 1 }
+    ],
+    "sources": [{ "title": "自编练习单", "locator": "第 1 题" }]
+  },
+  {
+    "questionId": "explain-shaded-fraction",
+    "type": "subjective",
+    "prompt": "What fraction of the bar is shaded? Explain how you found the answer.",
+    "answer": "Three quarters (3/4) of the bar is shaded. Three of the four equally sized parts are shaded.",
+    "explanation": "整条被平均分成 4 格，其中 3 格有颜色。分母是总格数，分子是着色的格数。",
+    "translation": "图中着色部分占整条的几分之几？请说明理由。",
+    "images": ["assets/four-parts.png"],
+    "rubric": [
+      { "id": "fraction", "criterion": "得出着色部分占 3/4", "weight": 1 },
+      { "id": "reason", "criterion": "说明 4 个等大的格子中有 3 个着色", "weight": 1 }
+    ],
+    "sources": [{ "title": "自编练习单", "locator": "第 2 题" }]
+  }
+]

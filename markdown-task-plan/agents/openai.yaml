@@ -1,0 +1,6 @@
+interface:
+  display_name: "Markdown Task Plan"
+  short_description: "按 STC 规则生成含详细方法、前置任务和并行安排的自然语言任务清单"
+  default_prompt: "使用 $markdown-task-plan，把剩余工作写成符合 STC 规则的 Markdown 任务清单，写清方法和并行安排，不使用勾选框。"
+policy:
+  allow_implicit_invocation: true

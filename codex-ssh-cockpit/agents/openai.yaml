@@ -1,0 +1,4 @@
+interface:
+  display_name: "Codex SSH、Cockpit 与手机控制"
+  short_description: "配置和排查 SSH 密钥、Cockpit 网关、本机代理及手机远程控制"
+  default_prompt: "请用 $codex-ssh-cockpit 检查远程 Codex 的 SSH、Cockpit 网关、代理和手机控制，并修复已授权的问题。"
