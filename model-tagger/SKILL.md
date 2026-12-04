@@ -51,8 +51,8 @@ helper 报 `blocked` / 等待授权时，**由主代理代批，不转给用户*
 
 ## 怎么读
 
-1. 直接读 `models.md`（一次读完，别只读一半）。一行一个模型：`- <id> — <标注>`。
-2. **不要凭训练记忆补充模型能力**：破折号后空着的，就是「未标注」。
+1. 直接读 `models.md`（一次读完，别只读一半）。一行一个模型：`- <裸名> - <标注>`。
+2. **不要凭训练记忆补充模型能力**：分隔符后面空着的，就是「未标注」。
 3. 用户改过以后，以文件当前内容为准，不沿用对话里的旧结论。
 
 ## 怎么选
@@ -66,27 +66,33 @@ helper 报 `blocked` / 等待授权时，**由主代理代批，不转给用户*
 
 两个约束：
 
-- 该行**只有 id、破折号后空着**就算未标注：可以按经验粗选，但要说明「这行还没标注」，并建议用户补一句。
+- 该行**只有模型名、分隔符后空着**就算未标注：可以按经验粗选，但要说明「这行还没标注」，并建议用户补一句。
 - 选完在回复里交代理由，格式：「用 <模型>，因为标注说它 <理由>」。
 
 ## 怎么落地到具体 harness
 
-| harness | 怎么指定模型 | 说明 |
-| --- | --- | --- |
-| DSH / dsh-tui | `subagent` 的 `provider` + `model`（+ `reasoning_effort`），或 `spawn_teammate_model` | 先用 `list_subagent_models` 确认当前可用 route；id 必须能在清单里找到 |
-| Codex | `codex --model <id>`（或用 profile） | id 形如 `gpt-6.1-sol` |
-| MiniMax Code | `mcode -m <provider/model>` | 如 `minimax/MiniMax-M4` |
-| Antigravity | `agy --model <name>` | 以 `agy --help` 或设置里显示的名字为准 |
-| herdr 终端 | `hc run "<上面的命令行>"` | 起 helper 终端时把 `--model` 一起带上 |
+`models.md` 里写的是**裸名**（`MiniMax-M4`、`deepseek-flash`、`Gemini 4 Neon`），落到具体 harness 时按下表补全。
+补全只发生在调用那一刻；**不要改写 `models.md` 里的写法**，也不要拿补全后的字符串去改用户的行。
 
-**注意**：同一个模型在不同 harness 里的 id 写法不同（`gpt-6.1-sol` vs `minimax/MiniMax-M4`）。
-`models.md` 里存的是各 harness 原样的 id，别把一家的写法套到另一家。
+| harness | 怎么指定模型 | 裸名怎么补 |
+| --- | --- | --- |
+| Codex | `codex --model <id>`（或用 profile） | `gpt-*` 原样传 |
+| MiniMax Code | `mcode -m <provider/model>` | 补供应商前缀：`MiniMax-M4` → `minimax/MiniMax-M4` |
+| DSH / dsh-tui | `subagent` 的 `provider` + `model`（+ `reasoning_effort`），或 `spawn_teammate_model` | `deepseek-flash` → `provider: "deepseek-account"` + `model: "deepseek-flash"`；provider 不确定时先用 `list_subagent_models` 找唯一匹配 |
+| Antigravity | `agy --model <name>` | 先用裸名试（`Gemini 4 Neon`）；被拒就用设置里的完整名（可能带档位，如 `Gemini 4 Neon (High)`） |
+| herdr 终端 | `hc run "<上面的完整命令>"` | 先按上表补全，再把命令行整条交给 `hc run` |
+
+三条规则：
+
+- **拿不准 provider 时先查清单**：DSH 用 `list_subagent_models`，mcode 看 `~/.minimax/config.yaml` 的 `defaultModel` 写法，agy 看 `~/.gemini/antigravity-cli/settings.json` 的 `model` 字段。
+- **补全失败就报错，别悄悄换模型**：如果按规则补出来的 route 不存在，告诉用户「你标的 `X` 在这个 harness 里找不到」，而不是改用别的模型。
+- **同一个裸名可能对应多个 harness**（如 `MiniMax-M4` 也能在别的 CLI 里跑）：以任务所在 harness 的补全规则为准。
 
 ## 怎么改标注
 
-- 用户要改时，直接编辑 `models.md`：改破折号后面那一段就行，不用管格式；写「擅长 / 别用 / 成本」或叙事都随你。
+- 用户要改时，直接编辑 `models.md`：改分隔符（`-`）后面那一段就行，不用管格式；写「擅长 / 别用 / 成本」或叙事都随你。
 - 用户口述「把 X 的标注改成……」时，agent 可以代改，但**只写用户原话**，不要顺手扩写。
-- 新增模型：加一行 `- <id> — `；不确定 id 就先空着，别猜。
+- 新增模型：加一行 `- <裸名> - `；不确定名字就先空着，别猜。
 - 改完不需要重启，下次读取即生效。
 
 ## 不要做
