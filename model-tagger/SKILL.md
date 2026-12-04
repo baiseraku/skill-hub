@@ -1,6 +1,6 @@
 ---
 name: model-tagger
-description: 在 herdr 里创建或选择 helper（用 `hc run` 起、挂在当前终端下的子终端）时，先确认自动审批，再查每个模型的特点并按任务挑模型、加边界；helper 卡审批时由主 agent 代批。不用于各 CLI 自带的子代理（DSH subagent、Codex/Claude 内置子任务等）。触发：要起 helper 跑任务、给 helper 选模型、问「哪个模型适合 X」、helper 停下来等授权、比较模型的成本/能力/适用场景。
+description: 在 herdr 里要派子任务时默认起 herdr helper（`hc run` 的子终端）而不是 CLI 自带子代理；起/选 helper 前先确认自动审批，再查每个模型的特点挑模型、加边界，卡审批时由主 agent 代批。触发：要派子任务、起 helper 跑东西、给 helper 选模型、问「哪个模型适合 X」、helper 停下来等授权、比较模型的成本/能力。
 ---
 
 # 模型标注（model-tagger）
@@ -49,6 +49,19 @@ helper 报 `blocked` / 等待授权时，**由主代理代批，不转给用户*
 - helper 停下来等授权，需要主 agent 读屏代批。
 
 **不适用范围**：各 CLI 自带的子代理——DSH 的 `subagent` / `subagent_fork` / teammate、Codex 或 Claude 的 Task 子代理。它们由各自 harness 的配置与参数决定，不走本 skill 的流程。
+
+## 默认用 herdr helper
+
+在 herdr 里干活、需要派子任务时，**默认起 herdr helper**（`hc run`），不要用各 CLI 自带的子代理（DSH 的 `subagent`、Codex/Claude 的 Task 等）。
+
+理由很实际：helper 是独立终端，`hc ls` 看得见、`hc read` 读得到屏、卡审批能代批、可以并行铺开；CLI 内置子代理是进程内黑盒，卡住时没有屏幕可读，`hc` 也管不了它。
+
+只有两种情况用 CLI 自带子代理：
+
+- 用户明确要求；
+- helper 做不到而内置子代理能做的事（例如必须留在当前进程上下文里的短任务、或该能力只以子代理形式暴露）。
+
+拿不准时按默认走：起 helper。
 
 ## 怎么读
 
@@ -139,3 +152,4 @@ hc wait reviewer      # 等它停
 - 不要为了用某个模型而修改用户没让你动的标注。
 - 不要把优先级弄反：先看清单，清单外是「有理由的例外」，不是默认路径。
 - 不要因为用户点名了模型就跳过约束调整：模型决定能力上限，约束决定它别跑偏。
+- 不要在 herdr 里默认用 CLI 自带子代理：先想起 `hc run` 起 helper。
