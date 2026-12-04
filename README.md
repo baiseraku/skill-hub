@@ -140,7 +140,7 @@ ln -s ~/skill-hub/md-render ~/.agents/skills/md-render
 
 ### model-tagger
 
-创建或选择 helper（DSH 子代理 / teammate、herdr 里新开的 agent 终端、任意 CLI 的子任务）之前，先读本目录下的 `models.md`：一行一个模型，`- <模型 id> — <用户手写的一句话>`，留空即未标注。按任务匹配标注再选模型；空行按未标注处理，不能凭训练记忆补模型能力，选完要在回复里交代理由。`models.md` 一行一个模型、不分组，写的是裸名（`MiniMax-M4`、`deepseek-flash`、`Gemini 4 Neon`），SKILL.md 给出裸名到各 harness 参数的补全规则，调用时补、不写回文件。改标注就在分隔符后写，不需要重启。即使用户点名了模型，主 agent 也要自行判断该模型的特点、据此给 helper 加边界，而不套固定模板。SKILL.md 另含派发前打开各 harness 自动审批模式、helper 卡审批时由主 agent 读屏代批的约定。
+在 herdr 里起或选择 helper（`hc run` 起的子终端）之前读本目录的 `models.md`：一行一个模型、`- <裸名> - <用户手写标注>`，留空即未标注。先按标注匹配任务选模型，再按该模型的弱点自行判断给 helper 加什么边界（不套固定模板）；清单是首选候选集，清单外可用但要说理由。`models.md` 不分组，写裸名（`MiniMax-M4`、`Gemini 4 Neon`），SKILL.md 给出裸名到各 CLI 参数的补全规则。另含派发前打开自动审批、helper 卡审批时由主 agent 读屏代批的约定。只针对 herdr helper，不覆盖各 CLI 自带的子代理。
 
 ### paper-analyzer
 

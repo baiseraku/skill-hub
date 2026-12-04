@@ -1,6 +1,6 @@
 ---
 name: model-tagger
-description: 创建或选择 helper（DSH 子代理 / teammate、herdr 里新开的 agent 终端、任意 CLI 的子任务）之前，先确认自动审批模式已打开，再查每个模型的特点并按任务挑合适的模型；helper 卡在审批时由主 agent 代批，不打扰用户。触发：派发子任务或开新终端跑 agent、给 helper 选模型、问「哪个模型适合 X」「用哪个模型做 Y」、helper 停下来等授权、比较模型的成本/能力/适用场景。
+description: 在 herdr 里创建或选择 helper（用 `hc run` 起、挂在当前终端下的子终端）时，先确认自动审批，再查每个模型的特点并按任务挑模型、加边界；helper 卡审批时由主 agent 代批。不用于各 CLI 自带的子代理（DSH subagent、Codex/Claude 内置子任务等）。触发：要起 helper 跑任务、给 helper 选模型、问「哪个模型适合 X」、helper 停下来等授权、比较模型的成本/能力/适用场景。
 ---
 
 # 模型标注（model-tagger）
@@ -12,17 +12,16 @@ description: 创建或选择 helper（DSH 子代理 / teammate、herdr 里新开
 
 ## 派发前：先确认自动模式已打开
 
-派 helper 之前先确认它不会在第一次工具调用就停下来等审批——**helper 的审批提示不会自动转到用户那里**，停住就是白等。按 harness 给启动参数：
+起 helper 之前先确认它不会在第一次工具调用就停下来等审批——**helper 的审批提示不会自动转到用户那里**，停住就是白等。参数直接写进 `hc run` 的命令行：
 
-| harness | 打开方式 | 备注 |
+| helper 跑的 CLI | 起法 | 备注 |
 | --- | --- | --- |
-| Codex | `codex -a never -s workspace-write …` | `-a never` 不再询问，`-s` 兜沙箱；要连沙箱一起跳过用 `--dangerously-bypass-approvals-and-sandbox`（默认别用）；`--approve-for-me` 是折中：审批走自动评审 |
-| Antigravity | `agy --dangerously-skip-permissions`，或 `--mode auto` | 前者自动批准所有工具权限请求 |
-| MiniMax Code | 全局 `~/.minimax/config.yaml` 写 `permissionMode: bypassPermissions` | 没有 CLI 开关；可选 `acceptEdits` / `bypassPermissions` / `plan` |
-| DSH / dsh-tui | 启动带 `--permission-mode danger-full-access` 或 `DSH_PERMISSION_MODE=danger-full-access`；会话内 `Shift+Tab` 切到「完全访问」 | DSH 的 `approval: never` 是**拒绝**，不是自动批准；子代理随主会话的权限面 |
-| herdr 起的终端 | `hc run "<上面那条完整命令>"` | 起 helper 时把参数一起带上，别起完再补救 |
+| Codex | `hc run --name x codex -a never -s workspace-write "…"` | `-a never` 不再询问，`-s` 兜沙箱；要连沙箱一起跳过用 `--dangerously-bypass-approvals-and-sandbox`（默认别用）；`--approve-for-me` 是折中：审批走自动评审 |
+| Antigravity | `hc run --name x agy --dangerously-skip-permissions "…"` | 或 `--mode auto`；前者自动批准所有工具权限请求 |
+| MiniMax Code | 先改全局 `~/.minimax/config.yaml` 的 `permissionMode: bypassPermissions`，再 `hc run --name x mcode "…"` | 没有 CLI 开关；可选 `acceptEdits` / `bypassPermissions` / `plan` |
+| DSH / dsh-tui | `hc run --name x dsh-tui --permission-mode danger-full-access "…"` | 或起后在该终端里 `Shift+Tab` 切「完全访问」；注意 DSH 的 `approval: never` 是**拒绝**，不是自动批准 |
 
-已经跑起来、又没带自动模式的 helper：`hc kill <t>` 后按上面的命令重起，不要靠逐条代批硬撑。
+已经跑起来、又没带自动模式的 helper：`hc kill <x>` 后按上面的命令重起，不要靠逐条代批硬撑。
 
 ## helper 卡在审批：主代理自己批
 
@@ -45,9 +44,11 @@ helper 报 `blocked` / 等待授权时，**由主代理代批，不转给用户*
 
 ## 什么时候用
 
-- 要派 helper：DSH 的 `subagent` / `subagent_fork` / teammate，或 herdr 里新开一个 agent 终端。
-- 要在多个 CLI（codex / mcode / agy / dsh-tui）之间选一个来跑某个任务。
-- 用户问某模型适合做什么、或让你比较两个模型。
+- 要在 herdr 里起 helper 跑任务：`hc run` 起的子终端，默认挂在当前终端下（parent）。
+- 要给这个 helper 挑模型、或用户点名了模型，需要按模型特点调整任务边界。
+- helper 停下来等授权，需要主 agent 读屏代批。
+
+**不适用范围**：各 CLI 自带的子代理——DSH 的 `subagent` / `subagent_fork` / teammate、Codex 或 Claude 的 Task 子代理。它们由各自 harness 的配置与参数决定，不走本 skill 的流程。
 
 ## 怎么读
 
@@ -97,24 +98,32 @@ helper 报 `blocked` / 等待授权时，**由主代理代批，不转给用户*
 
 标注里没写这个模型的特点时，按默认来：范围、交付物、验收标准，别省这三样。
 
-## 怎么落地到具体 harness
+## 怎么起 helper（herdr）
 
-`models.md` 里写的是**裸名**（`MiniMax-M4`、`deepseek-flash`、`Gemini 4 Neon`），落到具体 harness 时按下表补全。
-补全只发生在调用那一刻；**不要改写 `models.md` 里的写法**，也不要拿补全后的字符串去改用户的行。
+helper 是 herdr 的子终端：用 `hc run` 起，默认以启动它的终端为 parent，`hc ls` 里能看见嵌套关系。
 
-| harness | 怎么指定模型 | 裸名怎么补 |
+```bash
+hc run --name reviewer codex --model gpt-6.2-sol "审一下这个 diff"
+hc read reviewer      # 看它跑到哪
+hc wait reviewer      # 等它停
+```
+
+- `--name` 必给，后面 `hc read` / `send` / `wait` 都用这个名字。
+- 默认 `--parent` 是当前终端；要平级或让它活过父终端，加 `--no-parent` / `--outlive-parent`。
+- 模型参数按 CLI 补全，不写回 `models.md`：
+
+| CLI | 起 helper 的命令 | 裸名怎么补 |
 | --- | --- | --- |
-| Codex | `codex --model <id>`（或用 profile） | `gpt-*` 原样传 |
-| MiniMax Code | `mcode -m <provider/model>` | 补供应商前缀：`MiniMax-M4` → `minimax/MiniMax-M4` |
-| DSH / dsh-tui | `subagent` 的 `provider` + `model`（+ `reasoning_effort`），或 `spawn_teammate_model` | `deepseek-flash` → `provider: "deepseek-account"` + `model: "deepseek-flash"`；provider 不确定时先用 `list_subagent_models` 找唯一匹配 |
-| Antigravity | `agy --model <name>` | 先用裸名试（`Gemini 4 Neon`）；被拒就用设置里的完整名（可能带档位，如 `Gemini 4 Neon (High)`） |
-| herdr 终端 | `hc run "<上面的完整命令>"` | 先按上表补全，再把命令行整条交给 `hc run` |
+| Codex | `hc run --name x codex --model <id> "…"` | `gpt-*` 原样传 |
+| MiniMax Code | `hc run --name x mcode -m <provider/model> "…"` | 补前缀：`MiniMax-M4` → `minimax/MiniMax-M4` |
+| Antigravity | `hc run --name x agy --model <name> "…"` | 先试裸名；被拒用设置里的完整名（可能带档位） |
+| DSH / dsh-tui | `hc run --name x dsh-tui "…"` | 模型由 profile 决定，不能按次传 |
 
 三条规则：
 
-- **拿不准 provider 时先查清单**：DSH 用 `list_subagent_models`，mcode 看 `~/.minimax/config.yaml` 的 `defaultModel` 写法，agy 看 `~/.gemini/antigravity-cli/settings.json` 的 `model` 字段。
-- **补全失败就报错，别悄悄换模型**：如果按规则补出来的 route 不存在，告诉用户「你标的 `X` 在这个 harness 里找不到」，而不是改用别的模型。
-- **同一个裸名可能对应多个 harness**（如 `MiniMax-M4` 也能在别的 CLI 里跑）：以任务所在 harness 的补全规则为准。
+- **拿不准 provider 时先查清单**：mcode 看 `~/.minimax/config.yaml` 的 `defaultModel` 写法，agy 看 `~/.gemini/antigravity-cli/settings.json` 的 `model` 字段。
+- **补全失败就报错，别悄悄换模型**：按规则补出来的 route 不存在时，告诉用户「你标的 `X` 在这个 CLI 里找不到」。
+- **同一个裸名可能对应多个 CLI**：以 helper 实际跑的那个 CLI 为准。
 
 ## 怎么改标注
 
