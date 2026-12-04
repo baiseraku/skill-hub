@@ -1,6 +1,6 @@
 ---
 name: model-tagger
-description: 创建或选择 helper（DSH 子代理 / teammate、herdr 里新开的 agent 终端、任意 CLI 的子任务）之前，查每个模型的特点并按任务挑合适的模型。触发：给 helper 选模型、问「哪个模型适合 X」「用哪个模型做 Y」、派发子任务或开新终端跑 agent、比较模型的成本/能力/适用场景、需要看用户对某个模型的标注。
+description: 创建或选择 helper（DSH 子代理 / teammate、herdr 里新开的 agent 终端、任意 CLI 的子任务）之前，先确认自动审批模式已打开，再查每个模型的特点并按任务挑合适的模型；helper 卡在审批时由主 agent 代批，不打扰用户。触发：派发子任务或开新终端跑 agent、给 helper 选模型、问「哪个模型适合 X」「用哪个模型做 Y」、helper 停下来等授权、比较模型的成本/能力/适用场景。
 ---
 
 # 模型标注（model-tagger）
@@ -9,6 +9,39 @@ description: 创建或选择 helper（DSH 子代理 / teammate、herdr 里新开
 **这张表是判断依据，不是模型目录的替代品**——表里没有的模型不等于不能用，只是还没标注。
 
 数据文件：本 skill 目录下的 `models.md`（与 SKILL.md 同级）。
+
+## 派发前：先确认自动模式已打开
+
+派 helper 之前先确认它不会在第一次工具调用就停下来等审批——**helper 的审批提示不会自动转到用户那里**，停住就是白等。按 harness 给启动参数：
+
+| harness | 打开方式 | 备注 |
+| --- | --- | --- |
+| Codex | `codex -a never -s workspace-write …` | `-a never` 不再询问，`-s` 兜沙箱；要连沙箱一起跳过用 `--dangerously-bypass-approvals-and-sandbox`（默认别用）；`--approve-for-me` 是折中：审批走自动评审 |
+| Antigravity | `agy --dangerously-skip-permissions`，或 `--mode auto` | 前者自动批准所有工具权限请求 |
+| MiniMax Code | 全局 `~/.minimax/config.yaml` 写 `permissionMode: bypassPermissions` | 没有 CLI 开关；可选 `acceptEdits` / `bypassPermissions` / `plan` |
+| DSH / dsh-tui | 启动带 `--permission-mode danger-full-access` 或 `DSH_PERMISSION_MODE=danger-full-access`；会话内 `Shift+Tab` 切到「完全访问」 | DSH 的 `approval: never` 是**拒绝**，不是自动批准；子代理随主会话的权限面 |
+| herdr 起的终端 | `hc run "<上面那条完整命令>"` | 起 helper 时把参数一起带上，别起完再补救 |
+
+已经跑起来、又没带自动模式的 helper：`hc kill <t>` 后按上面的命令重起，不要靠逐条代批硬撑。
+
+## helper 卡在审批：主代理自己批
+
+helper 报 `blocked` / 等待授权时，**由主代理代批，不转给用户**（本 skill 的约定）。
+
+1. `hc ls --table` 或 `hc wait <t>` 发现它停了；先 `hc read <t>` 读屏，看清它要执行什么。
+2. 命中下面「可代批」范围的，直接批：`hc send <t> y`，或 `hc keys <t> enter`（按屏上提示的键位）。
+3. 命中「必须先问用户」的，停下来问，不代批。
+4. 批完再 `hc read <t>` 或 `hc wait <t>` 确认它回到 working。
+
+**可代批**：工作区内读写、跑测试/lint、看日志与 git 状态、`git add` / `git commit`（不 push）、装项目内依赖。
+
+**必须先问用户**：删工作区外的文件、`git push` / `--force`、改全局配置或装全局包、外发数据或调用付费/外部写接口、涉及密钥与凭据的操作。
+
+三条红线：
+
+- 不读屏就按 `y` 等于盲批，禁止。
+- 同一个 helper 连续 3 次卡审批，停下来报告，并建议重起成自动模式，不要无限代批。
+- 代批只针对 helper；主会话自己的审批策略不因此放宽。
 
 ## 什么时候用
 
