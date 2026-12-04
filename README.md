@@ -1,6 +1,6 @@
 # skill-hub
 
-我在用的编码 agent 自定义 skills 合集，共 28 个。覆盖论文与申请写作、图表与报告排版、单细胞 RNA-seq 与科研方法规划、数据结论分级、Git 提交、界面去 AI 味与批注修改、任务编排与计划清单、子代理模型与思考档位设置，以及一批约束 agent 行为的写作/流程规范。
+我在用的编码 agent 自定义 skills 合集，共 29 个。覆盖论文与申请写作、图表与报告排版、单细胞 RNA-seq 与科研方法规划、数据结论分级、Git 提交、界面去 AI 味与批注修改、任务编排与计划清单、子代理模型与思考档位设置，以及一批约束 agent 行为的写作/流程规范。
 
 这些 skill 统一装在 `~/.agents/skills/<名字>/` 下，这里是唯一真源。DSH / dsh-tui、Codex、ZCode、MiniMax Code、Antigravity 这类会扫描通用 skills 根的 agent 都能直接读到，不需要再往各自的 skills 目录里复制或软链。
 
@@ -28,6 +28,7 @@
 | [lieflat-less-ai-tone](./lieflat-less-ai-tone/) | 按白名单改写 AI 写作痕迹，未命中的文字逐字保留 | SKILL.md |
 | [markdown-task-plan](./markdown-task-plan/) | 把研究/整改/收尾工作写成给执行 agent 的自然语言任务清单 | `agents/openai.yaml`、`assets/example.md`、`references/task-guide.md` |
 | [md-render](./md-render/) | 把 markdown 长文档排版成 HTML，审过后再转 A4 PDF | 4 个 `scripts/*.cjs`、`references/gotchas.md`、`references/setup.md` |
+| [model-tagger](./model-tagger/) | 选 helper 前查每个模型的手写标注，按任务挑合适的模型 | `models.md` |
 | [paper-analyzer](./paper-analyzer/) | 以 Figure 为主线把论文转成深度 HTML 长文，交付完全离线版 | `styles/` 5 份、`scripts/` 6 个 Python 脚本、`vendor/`、`requirements.txt`、封面 prompt 文件 |
 | [r-code-requirements](./r-code-requirements/) | R 代码注释规范 + 强制把代码落盘到项目 `.R` 脚本 | SKILL.md |
 | [research-method-planner](./research-method-planner/) | 检索核实文献与数据，设计湿/干实验或联合研究的方法方案 | `agents/openai.yaml`、`references/`（湿实验、干实验、数据发现） |
@@ -136,6 +137,10 @@ ln -s ~/skill-hub/md-render ~/.agents/skills/md-render
 ### md-render
 
 把带图、带表的 markdown 长文档（中文技术/科研报告最常见）排成可直接阅读的 HTML：屏幕端居中栏 + 两侧留白，图按原文位置插在段落间，表格列宽按实测写死（数值与文件名不被拆行），目录可点击；HTML 审查通过后再从同一份 HTML 转出 A4 PDF。触发说法包括「md 转 html」「报告做成网页/单文件 html」「排一下版」「顺便给一份 A4 pdf」。依赖 Node 环境：`marked` 必需，`playwright` + Chromium、`pdf-lib`、`pdfjs-dist` 分别用于测列宽、自检、转 PDF 与页码。`references/gotchas.md` 第 11 条记的是从 PDF 取插图的坑：出版排版里图 = 位图 + 矢量文字层，「提取嵌入图片」会把面板字母、坐标轴、图例等文字整批静默丢掉，正确做法是按整幅图区域渲染页面。附 4 个 `scripts/*.cjs` 与 `references/gotchas.md`、`references/setup.md`。
+
+### model-tagger
+
+创建或选择 helper（DSH 子代理 / teammate、herdr 里新开的 agent 终端、任意 CLI 的子任务）之前，先读本 skill 目录下的 `models.md`：用户给每个模型手写了「适合 / 避开 / 成本 / 能力」四类标注，按任务匹配再选模型。表里空着的行按未标注处理，不能凭训练记忆补模型能力；选完要在回复里交代理由。`models.md` 按 harness 分组（Codex / MiniMax Code / Antigravity / DSH），因为同一模型在不同 CLI 里的 id 写法不同，选模型前以对应 harness 的当前清单为准。改标注直接改表里的格子，不需要重启。
 
 ### paper-analyzer
 
