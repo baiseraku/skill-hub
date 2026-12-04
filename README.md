@@ -140,7 +140,7 @@ ln -s ~/skill-hub/md-render ~/.agents/skills/md-render
 
 ### model-tagger
 
-在 herdr 里起或选择 helper（`hc run` 起的子终端）之前读本目录的 `models.md`：一行一个模型、`- <裸名> - <用户手写标注>`，留空即未标注。先按标注匹配任务选模型，再按该模型的弱点自行判断给 helper 加什么边界（不套固定模板）；清单是首选候选集，清单外可用但要说理由。`models.md` 不分组，写裸名（`MiniMax-M4`、`Gemini 4 Neon`），SKILL.md 给出裸名到各 CLI 参数的补全规则。另含派发前打开自动审批、helper 卡审批时由主 agent 读屏代批的约定。默认用 herdr helper（`hc run` 起的子终端）而不是各 CLI 自带的子代理，只有用户明确要求或 helper 做不到时才用内置子代理。
+在 herdr 里起或选择 helper（`hc run` 起的子终端）之前读本目录的 `models.md`：一行一个模型、`- <裸名> - <用户手写标注>`，留空即未标注。先按标注匹配任务选模型，再按该模型的弱点自行判断给 helper 加什么边界（不套固定模板）；清单是首选候选集，清单外可用但要说理由。`models.md` 不分组，写裸名（`MiniMax-M4`、`Gemini 4 Neon`），SKILL.md 给出现场确认的方法（不写死某个 CLI 的开关，换 CLI 不用改 skill）。另含派发前打开自动审批、helper 卡审批时由主 agent 读屏代批的约定。默认用 herdr helper（`hc run` 起的子终端）而不是各 CLI 自带的子代理，只有用户明确要求或 helper 做不到时才用内置子代理。
 
 ### paper-analyzer
 
