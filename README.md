@@ -140,7 +140,7 @@ ln -s ~/skill-hub/md-render ~/.agents/skills/md-render
 
 ### model-tagger
 
-创建或选择 helper（DSH 子代理 / teammate、herdr 里新开的 agent 终端、任意 CLI 的子任务）之前，先读本 skill 目录下的 `models.md`：用户给每个模型手写了「适合 / 避开 / 成本 / 能力」四类标注，按任务匹配再选模型。表里空着的行按未标注处理，不能凭训练记忆补模型能力；选完要在回复里交代理由。`models.md` 按 harness 分组（Codex / MiniMax Code / Antigravity / DSH），因为同一模型在不同 CLI 里的 id 写法不同，选模型前以对应 harness 的当前清单为准。改标注直接改表里的格子，不需要重启。
+创建或选择 helper（DSH 子代理 / teammate、herdr 里新开的 agent 终端、任意 CLI 的子任务）之前，先读本目录下的 `models.md`：一行一个模型，`- <模型 id> — <用户手写的一句话>`，留空即未标注。按任务匹配标注再选模型；空行按未标注处理，不能凭训练记忆补模型能力，选完要在回复里交代理由。`models.md` 不分组，id 用各 harness 原样的写法（`gpt-*`、`minimax/*`、`deepseek-account/*`、`Gemini 4 Neon`），避免套错。改标注就在破折号后写，不需要重启。SKILL.md 另含派发前打开各 harness 自动审批模式、helper 卡审批时由主 agent 读屏代批的约定。
 
 ### paper-analyzer
 
